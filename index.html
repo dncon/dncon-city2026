@@ -1,0 +1,443 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DNCON CITY | dncon市</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#91b6ca;font-family:Arial,"Microsoft YaHei",sans-serif}
+#city{width:100vw;height:100vh;display:block}
+#panel{
+ position:fixed;top:12px;left:12px;z-index:5;
+ color:white;background:#101d2de8;padding:13px;
+ border:1px solid #ffffff40;border-radius:12px;
+ width:225px;max-width:65vw;backdrop-filter:blur(10px)
+}
+#panel h2{margin:0 0 5px;font-size:19px;letter-spacing:2px}
+#panel small{color:#b8d9ef}
+.stats{font-size:12px;margin:9px 0;line-height:1.8}
+button,select{
+ background:#243d57;color:white;border:1px solid #6384a2;
+ border-radius:7px;padding:8px 9px;margin:3px;
+ font-size:12px
+}
+button:active{background:#497da9}
+#controls{display:flex;flex-wrap:wrap}
+#hint{
+ position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
+ background:#101d2de0;color:white;padding:9px 14px;
+ border-radius:20px;font-size:11px;white-space:nowrap;
+ z-index:4
+}
+#toast{
+ position:fixed;top:12px;right:12px;color:white;
+ background:#101d2de8;padding:10px;border-radius:9px;
+ font-size:12px;z-index:5
+}
+</style>
+</head>
+<body>
+<div id="panel">
+ <h2>DNCON CITY</h2>
+ <small>重庆山水超级城市 · 2050</small>
+ <div class="stats">
+  城市人口：<span id="population">128.6万</span><br>
+  建筑数量：<span id="buildingCount">320</span><br>
+  城市等级：超级都市
+ </div>
+ <div id="controls">
+  <button onclick="setWeather('sun')">☀ 晴天</button>
+  <button onclick="setWeather('rain')">🌧 下雨</button>
+  <button onclick="setWeather('fog')">☁ 大雾</button>
+  <button onclick="setWeather('night')">🌃 夜景</button>
+  <button onclick="addBuildings()">🏙 城市扩建 +</button>
+  <button onclick="toggleSound()" id="soundBtn">🔊 开启声音</button>
+  <button onclick="resetCamera()">↻ 重置视角</button>
+ </div>
+ <div style="font-size:10px;color:#a9c6df;margin-top:8px">
+  DNCON CITY DEVELOPMENT SYSTEM
+ </div>
+</div>
+<div id="toast">城市建设中 · 欢迎来到dncon市</div>
+<div id="hint">单指拖动旋转 · 双指缩放 · 拖动探索城市</div>
+<canvas id="city"></canvas>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+ }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bbfd3);
+scene.fog=new THREE.Fog(0x9bbfd3,130,280);
+
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.1,600);
+camera.position.set(105,100,125);
+
+const renderer=new THREE.WebGLRenderer({
+ canvas:document.querySelector('#city'),antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
+controls.dampingFactor=.06;
+controls.maxPolarAngle=Math.PI/2.05;
+controls.minDistance=25;
+controls.maxDistance=240;
+controls.target.set(0,4,0);
+
+scene.add(new THREE.HemisphereLight(0xd9edff,0x40513b,2));
+const sun=new THREE.DirectionalLight(0xffefcf,3);
+sun.position.set(-70,130,70);
+sun.castShadow=true;
+scene.add(sun);
+
+const groundMat=new THREE.MeshStandardMaterial({
+ color:0x587d55,roughness:1
+});
+
+function heightAt(x,z){
+ const r1=13*Math.exp(-Math.pow((x+23+z*.20)/9,2));
+ const r2=15*Math.exp(-Math.pow((x-22-z*.17)/9,2));
+ const hills=3*Math.sin(x*.055)*Math.cos(z*.05);
+ return 2+r1+r2+hills;
+}
+
+// 城市地形
+const terrain=new THREE.PlaneGeometry(180,180,120,120);
+terrain.rotateX(-Math.PI/2);
+const pos=terrain.attributes.position;
+for(let i=0;i<pos.count;i++){
+ const x=pos.getX(i),z=pos.getZ(i);
+ pos.setY(i,heightAt(x,z));
+}
+terrain.computeVertexNormals();
+const land=new THREE.Mesh(terrain,groundMat);
+land.receiveShadow=true;
+scene.add(land);
+
+// 河流：沿曲线生成宽阔的蓝色水面
+function makeRiver(points,width){
+ const curve=new THREE.CatmullRomCurve3(
+  points.map(p=>new THREE.Vector3(p[0],1.3,p[1]))
+ );
+ const verts=[],indices=[];
+ const steps=160;
+ for(let i=0;i<=steps;i++){
+  const t=i/steps;
+  const p=curve.getPoint(t);
+  const tangent=curve.getTangent(t);
+  const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+  verts.push(p.x+side.x*width/2, p.y, p.z+side.z*width/2);
+  verts.push(p.x-side.x*width/2, p.y, p.z-side.z*width/2);
+  if(i<steps){
+   const a=i*2;
+   indices.push(a,a+1,a+2,a+1,a+3,a+2);
+  }
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+ g.setIndex(indices);
+ g.computeVertexNormals();
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
+  color:0x269ac5,roughness:.25,metalness:.18,
+  side:THREE.DoubleSide
+ }));
+ scene.add(m);
+ return curve;
+}
+makeRiver([[-90,-52],[-55,-30],[-20,-12],[15,8],[55,29],[90,52]],7);
+makeRiver([[-85,65],[-55,38],[-20,12],[15,-8],[50,-34],[88,-65]],6);
+
+// 河中岛屿
+function island(x,z,sx,sz){
+ const m=new THREE.Mesh(
+  new THREE.CylinderGeometry(sz,sz*1.15,1.6,32),
+  new THREE.MeshStandardMaterial({color:0x668d4f})
+ );
+ m.scale.x=sx/sz;
+ m.position.set(x,1.7,z);
+ m.castShadow=true;
+ scene.add(m);
+ for(let i=0;i<9;i++){
+  const a=i*2.4;
+  tree(x+Math.cos(a)*sx*.7,z+Math.sin(a)*sz*.7);
+ }
+}
+function tree(x,z){
+ const h=2+Math.random()*2;
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.18,.24,h*.6,6),
+  new THREE.MeshStandardMaterial({color:0x705039})
+ );
+ trunk.position.set(x,2+h*.3,z);
+ scene.add(trunk);
+ const crown=new THREE.Mesh(
+  new THREE.ConeGeometry(.9,h,7),
+  new THREE.MeshStandardMaterial({color:0x347647})
+ );
+ crown.position.set(x,2+h,z);
+ scene.add(crown);
+}
+island(4,9,9,6);
+island(-31,-19,6,4);
+island(38,27,7,4);
+
+// 建筑材料
+const materials=[
+ 0x879eae,0xa9b7c2,0x697f91,0xc2c4bc,
+ 0x718d9e,0x9aabb6,0x596b80,0xb9a98f
+].map(c=>new THREE.MeshStandardMaterial({
+ color:c,roughness:.55,metalness:.18
+}));
+const buildings=[];
+let buildingCount=0;
+
+// 建筑店面招牌
+function label(text,x,y,z,color='#ffffff'){
+ const c=document.createElement('canvas');
+ c.width=512;c.height=128;
+ const ctx=c.getContext('2d');
+ ctx.fillStyle='#172b42';
+ ctx.fillRect(0,0,512,128);
+ ctx.fillStyle=color;
+ ctx.font='bold 58px Arial,"Microsoft YaHei"';
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ ctx.fillText(text,256,64);
+ const tex=new THREE.CanvasTexture(c);
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  map:tex,transparent:true,depthTest:true
+ }));
+ sprite.position.set(x,y,z);
+ sprite.scale.set(10,2.5,1);
+ scene.add(sprite);
+}
+
+// 创建建筑
+function building(x,z,type='normal'){
+ const ground=heightAt(x,z);
+ let w=2.5+Math.random()*2;
+ let d=2.5+Math.random()*2;
+ let h=type==='villa'?3+Math.random()*3:
+       type==='tower'?25+Math.random()*45:
+       8+Math.random()*22;
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  type==='villa'
+   ?new THREE.MeshStandardMaterial({color:0xe2d1b2})
+   :materials[Math.floor(Math.random()*materials.length)]
+ );
+ mesh.position.set(x,ground+h/2,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ scene.add(mesh);
+ buildings.push(mesh);
+ buildingCount++;
+
+ // 楼顶装饰
+ if(type==='tower'&&h>35){
+  const roof=new THREE.Mesh(
+   new THREE.BoxGeometry(w*.3,3,d*.3),
+   new THREE.MeshStandardMaterial({color:0xc7d4df})
+  );
+  roof.position.set(x,ground+h+1.5,z);
+  scene.add(roof);
+ }
+
+ // 少量商业店面标识
+ if(type==='shop'){
+  const names=['麦当劳','KFC','乡村基','ADIDAS','NIKE','便利店'];
+  const name=names[Math.floor(Math.random()*names.length)];
+  label(name,x,ground+h+2,z);
+ }
+}
+
+// 主城区：避开两条河道
+function nearRiver(x,z){
+ const a=Math.abs(z-.58*x);
+ const b=Math.abs(z+.72*x);
+ return a<7||b<6;
+}
+for(let x=-78;x<=78;x+=7){
+ for(let z=-78;z<=78;z+=7){
+  if(nearRiver(x,z))continue;
+  if(Math.abs(x)<7&&Math.abs(z)<7)continue;
+  const y=heightAt(x,z);
+  const villa=y>9;
+  const r=Math.random();
+  if(villa){
+   if(r<.32)building(x,z,'villa');
+  }else if(r<.12){
+   building(x,z,'shop');
+  }else if(r<.77){
+   building(x,z,r<.30?'tower':'normal');
+  }
+ }
+}
+
+// 山顶别墅群
+for(let i=0;i<38;i++){
+ const x=(Math.random()>.5?1:-1)*(23+Math.random()*12);
+ const z=-65+Math.random()*130;
+ building(x,z,'villa');
+}
+
+// 道路：城市主干道
+function road(points,width=1.4){
+ const curve=new THREE.CatmullRomCurve3(
+  points.map(p=>new THREE.Vector3(p[0],heightAt(p[0],p[1])+.4,p[1]))
+ );
+ const mesh=new THREE.Mesh(
+  new THREE.TubeGeometry(curve,100,width*.35,5,false),
+  new THREE.MeshStandardMaterial({color:0x353d45})
+ );
+ scene.add(mesh);
+}
+road([[-80,-72],[-45,-40],[0,0],[42,35],[78,70]],2);
+road([[-80,75],[-45,40],[0,0],[40,-38],[80,-75]],2);
+
+// 跨河桥梁
+function bridge(x,z,rotation=0){
+ const b=new THREE.Mesh(
+  new THREE.BoxGeometry(20,1,3),
+  new THREE.MeshStandardMaterial({color:0xb5b6b1})
+ );
+ b.position.set(x,2.8,z);
+ b.rotation.y=rotation;
+ b.castShadow=true;
+ scene.add(b);
+}
+bridge(-35,-23,.5);
+bridge(35,23,.5);
+bridge(0,0,-.5);
+
+// 远景装饰树
+for(let i=0;i<170;i++){
+ const x=(Math.random()-.5)*170;
+ const z=(Math.random()-.5)*170;
+ if(!nearRiver(x,z)&&Math.random()<.45)tree(x,z);
+}
+
+// 雨滴系统
+const rainGeo=new THREE.BufferGeometry();
+const rainPos=new Float32Array(1500*3);
+for(let i=0;i<1500;i++){
+ rainPos[i*3]=(Math.random()-.5)*180;
+ rainPos[i*3+1]=Math.random()*100;
+ rainPos[i*3+2]=(Math.random()-.5)*180;
+}
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.Points(rainGeo,
+ new THREE.PointsMaterial({color:0xc9e8ff,size:.45}));
+scene.add(rain);
+rain.visible=false;
+
+// 天气
+window.setWeather=function(type){
+ rain.visible=type==='rain';
+ if(type==='night'){
+  scene.background.set(0x101b36);
+  scene.fog.color.set(0x101b36);
+  sun.intensity=.35;
+ }else if(type==='fog'){
+  scene.background.set(0xb6c3c6);
+  scene.fog.color.set(0xb6c3c6);
+  scene.fog.near=35;
+  scene.fog.far=130;
+  sun.intensity=1.2;
+ }else{
+  scene.background.set(type==='rain'?0x61798c:0x9bbfd3);
+  scene.fog.color.copy(scene.background);
+  scene.fog.near=130;
+  scene.fog.far=280;
+  sun.intensity=type==='rain'?1.1:3;
+ }
+ document.querySelector('#toast').textContent=
+  '当前天气：'+({sun:'晴天',rain:'降雨',fog:'大雾',night:'夜景'}[type]);
+};
+
+// 扩建城市
+window.addBuildings=function(){
+ for(let i=0;i<18;i++){
+  const x=(Math.random()-.5)*140;
+  const z=(Math.random()-.5)*140;
+  if(nearRiver(x,z))continue;
+  building(x,z,Math.random()<.25?'tower':'normal');
+ }
+ document.querySelector('#buildingCount').textContent=buildingCount;
+ document.querySelector('#population').textContent=
+  (128.6+buildingCount*.015).toFixed(1)+'万';
+ document.querySelector('#toast').textContent='城市扩建成功！新增建筑';
+};
+
+// 声音：简单的城市环境低音
+let audio=null,osc=null,gain=null;
+window.toggleSound=function(){
+ if(!audio){
+  audio=new AudioContext();
+  osc=audio.createOscillator();
+  gain=audio.createGain();
+  osc.type='sine';
+  osc.frequency.value=90;
+  gain.gain.value=.018;
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start();
+  audio.resume();
+  document.querySelector('#soundBtn').textContent='🔇 关闭声音';
+ }else if(audio.state==='running'){
+  audio.suspend();
+  document.querySelector('#soundBtn').textContent='🔊 开启声音';
+ }else{
+  audio.resume();
+  document.querySelector('#soundBtn').textContent='🔇 关闭声音';
+ }
+};
+
+window.resetCamera=function(){
+ camera.position.set(105,100,125);
+ controls.target.set(0,4,0);
+ controls.update();
+};
+
+// 动画
+function animate(){
+ requestAnimationFrame(animate);
+ controls.update();
+ if(rain.visible){
+  const p=rainGeo.attributes.position;
+  for(let i=0;i<p.count;i++){
+   let y=p.getY(i)-1.5;
+   if(y<0)y=100;
+   p.setY(i,y);
+  }
+  p.needsUpdate=true;
+ }
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+document.querySelector('#buildingCount').textContent=buildingCount;
+</script>
+</body>
+</html>
