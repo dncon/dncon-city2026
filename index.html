@@ -4,396 +4,573 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>DNCON CITY - 山水超级都市</title>
+<title>DNCON CITY V3</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;overflow:hidden;background:#8bb4ce;font-family:Arial,"Microsoft YaHei",sans-serif}
-#city{width:100vw;height:100vh;display:block}
-#panel{position:fixed;z-index:5;top:10px;left:10px;width:235px;max-width:68vw;padding:13px;color:white;background:#101c2deF;border:1px solid #ffffff44;border-radius:13px;backdrop-filter:blur(9px)}
-h2{margin:0;font-size:20px;letter-spacing:2px}
-small{color:#b6d5e9}
-.stats{font-size:12px;line-height:1.8;margin:8px 0}
-button{background:#294760;color:white;border:1px solid #698ba5;border-radius:7px;padding:8px;margin:3px;font-size:12px}
-button:active{background:#558eb8}
-#controls{display:flex;flex-wrap:wrap}
-#hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:4;background:#101c2deF;color:white;border-radius:20px;padding:9px 13px;font-size:11px;white-space:nowrap}
-#toast{position:fixed;right:10px;top:10px;z-index:5;color:white;background:#101c2deF;padding:10px;border-radius:8px;font-size:11px;max-width:30vw}
+body{margin:0;overflow:hidden;font-family:Arial,"Microsoft YaHei",sans-serif;background:#8caec1}
+#view{width:100vw;height:100vh;display:block}
+#panel{
+ position:fixed;z-index:5;top:10px;left:10px;
+ width:245px;max-width:72vw;padding:14px;
+ color:white;background:#102337ed;border:1px solid #7893a8;
+ border-radius:13px;backdrop-filter:blur(12px)
+}
+h2{margin:0;font-size:21px;letter-spacing:2px}
+.sub{font-size:10px;color:#b4cddd}
+.stats{font-size:12px;line-height:1.9;margin:10px 0}
+.buttons{display:flex;flex-wrap:wrap;gap:5px}
+button{
+ border:1px solid #708da2;border-radius:7px;
+ background:#29465e;color:white;padding:9px 8px;
+ font-size:12px
+}
+button:active{background:#648da9}
+#status{
+ margin-top:9px;font-size:10px;color:#9fe0b5;
+ line-height:1.5;overflow-wrap:anywhere
+}
+#hint{
+ position:fixed;bottom:12px;left:50%;
+ transform:translateX(-50%);z-index:4;
+ background:#102337dd;color:white;border-radius:20px;
+ padding:9px 13px;font-size:11px;white-space:nowrap
+}
+#error{
+ display:none;position:fixed;z-index:10;inset:10px;
+ background:#251b20;color:white;padding:18px;
+ border-radius:12px;overflow:auto;font-size:13px
+}
 </style>
 </head>
 <body>
+<canvas id="view"></canvas>
+
 <div id="panel">
 <h2>DNCON CITY</h2>
-<small>重庆山水超级都市 · 2050</small>
+<div class="sub">REALISTIC MOUNTAIN MEGACITY · 2050</div>
 <div class="stats">
 人口：<span id="population">128.6万</span><br>
 建筑数量：<span id="count">0</span><br>
-城市等级：国际超级都市
+城市状态：<span id="cityStatus">正在初始化</span>
 </div>
-<div id="controls">
-<button onclick="weather('sun')">☀ 晴天</button>
-<button onclick="weather('rain')">🌧 雨天</button>
-<button onclick="weather('fog')">☁ 雾天</button>
-<button onclick="weather('night')">🌃 夜景</button>
-<button onclick="expand()">🏙 扩建城市</button>
-<button onclick="sound()">🔊 城市声音</button>
-<button onclick="reset()">↻ 重置视角</button>
+<div class="buttons">
+<button id="sun">☀ 晴天</button>
+<button id="rain">🌧 雨天</button>
+<button id="fog">☁ 雾天</button>
+<button id="night">🌃 夜景</button>
+<button id="expand">🏙 扩建</button>
+<button id="sound">🔊 声音</button>
+<button id="reset">↻ 重置视角</button>
 </div>
-<div style="font-size:10px;color:#a9c6df;margin-top:8px">DNCON URBAN DEVELOPMENT</div>
+<div id="status">正在加载3D引擎...</div>
 </div>
-<div id="toast">欢迎来到 DNCON CITY</div>
-<div id="hint">单指拖动旋转 · 双指缩放 · 拖动探索城市</div>
-<canvas id="city"></canvas>
+
+<div id="hint">单指旋转 · 双指缩放 · 双指拖动平移</div>
+<div id="error"></div>
+
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+ }
+}
 </script>
+
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x9bc5df);
-scene.fog=new THREE.Fog(0x9bc5df,145,290);
+const status=document.getElementById('status');
+const errorBox=document.getElementById('error');
+const say=t=>status.textContent=t;
 
-const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,700);
-camera.position.set(112,105,130);
+try{
+
+// 场景
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9dbdce);
+scene.fog=new THREE.Fog(0x9dbdce,150,320);
+
+const camera=new THREE.PerspectiveCamera(
+ 43,innerWidth/innerHeight,.1,700
+);
+camera.position.set(115,110,135);
 
 const renderer=new THREE.WebGLRenderer({
- canvas:document.querySelector('#city'),antialias:true
+ canvas:document.getElementById('view'),
+ antialias:true
 });
-renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true;
-controls.maxPolarAngle=Math.PI/2.08;
-controls.minDistance=22;
-controls.maxDistance=250;
+controls.dampingFactor=.06;
+controls.maxPolarAngle=Math.PI/2.05;
+controls.minDistance=20;
+controls.maxDistance=260;
 controls.target.set(0,5,0);
 
-scene.add(new THREE.HemisphereLight(0xdceeff,0x52604a,2));
-const sun=new THREE.DirectionalLight(0xffedcf,3);
-sun.position.set(-80,130,80);
-sun.castShadow=true;
-scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xe3f3ff,0x53634c,2.1));
 
-const mat=(color,roughness=.8)=>new THREE.MeshStandardMaterial({color,roughness});
-const green=mat(0x547b4c);
-const water=mat(0x208dbd,.23);
-const roadmat=mat(0x353b42);
-const buildingsMat=[
- 0x8099aa,0xaab9c4,0x596e80,0xc1c3bc,
- 0x748d9d,0x9aabb6,0x687b91,0xb9a88c
-].map(c=>mat(c,.45));
+const sunlight=new THREE.DirectionalLight(0xffedcf,3);
+sunlight.position.set(-80,130,90);
+sunlight.castShadow=true;
+sunlight.shadow.mapSize.set(1024,1024);
+scene.add(sunlight);
 
+// 材质
+const material=(c,r=.8)=>new THREE.MeshStandardMaterial({
+ color:c,roughness:r
+});
 
-function terrainHeight(x,z){
- return 2
- +17*Math.exp(-(((x+24+z*.16)/10)**2))
- +19*Math.exp(-(((x-23-z*.16)/10)**2))
- +2*Math.sin(x*.055)*Math.cos(z*.05);
+const grass=material(0x54794c);
+const rock=material(0x586d55);
+const roadMat=material(0x353b40);
+const bridgeMat=material(0xaebbc2,.45);
+const glassMat=material(0x7dabc1,.25);
+const waterMat=new THREE.MeshStandardMaterial({
+ color:0x187da9,roughness:.2,metalness:.2,
+ transparent:true,opacity:.93
+});
+
+const buildingColors=[
+ 0x8399a7,0x9eafb9,0x596e80,
+ 0xb3b9b8,0x6f8799,0xc1b8a6,
+ 0x778e9b,0xa4aeb3
+].map(c=>material(c,.48));
+
+function heightAt(x,z){
+ const ridge1=20*Math.exp(-Math.pow((x+25+z*.16)/11,2));
+ const ridge2=22*Math.exp(-Math.pow((x-25-z*.16)/11,2));
+ const hills=3*Math.sin(x*.055)*Math.cos(z*.05);
+ return Math.max(1,2+ridge1+ridge2+hills);
 }
 
+// 起伏地面
+const terrainGeometry=new THREE.PlaneGeometry(200,200,150,150);
+terrainGeometry.rotateX(-Math.PI/2);
+const positions=terrainGeometry.attributes.position;
 
-// 起伏地形
-const geo=new THREE.PlaneGeometry(190,190,125,125);
-geo.rotateX(-Math.PI/2);
-const p=geo.attributes.position;
-for(let i=0;i<p.count;i++){
- let x=p.getX(i),z=p.getZ(i);
- p.setY(i,terrainHeight(x,z));
+for(let i=0;i<positions.count;i++){
+ const x=positions.getX(i);
+ const z=positions.getZ(i);
+ positions.setY(i,heightAt(x,z));
 }
-geo.computeVertexNormals();
-const ground=new THREE.Mesh(geo,green);
-ground.receiveShadow=true;
-scene.add(ground);
+terrainGeometry.computeVertexNormals();
 
-// 两条连续山脉的岩石山体
-function mountain(x,z,sx,sz,h){
+const terrain=new THREE.Mesh(terrainGeometry,grass);
+terrain.receiveShadow=true;
+scene.add(terrain);
+
+// 山体
+function addMountain(x,z,sx,sz,h){
  const m=new THREE.Mesh(
-  new THREE.ConeGeometry(1,h,9,5),
-  mat(0x657c58)
+  new THREE.ConeGeometry(1,h,12,5),
+  rock
  );
  m.scale.set(sx,h/2,sz);
- m.position.set(x,terrainHeight(x,z)+h*.35,z);
- m.rotation.y=Math.random()*2;
+ m.position.set(x,heightAt(x,z)+h*.24,z);
  m.castShadow=true;
  scene.add(m);
 }
-for(let z=-75;z<=75;z+=11){
- mountain(-25-z*.16,z,10,12,19+Math.random()*12);
- mountain(24+z*.16,z,11,13,22+Math.random()*13);
+
+for(let z=-85;z<=85;z+=9){
+ addMountain(-25-z*.16,z,9,13,23+Math.random()*12);
+ addMountain(25+z*.16,z,10,14,24+Math.random()*13);
 }
 
-// 河流曲面
-function river(points,width){
+// 河流曲线
+function addRiver(points,width){
  const curve=new THREE.CatmullRomCurve3(
-  points.map(v=>new THREE.Vector3(v[0],1.4,v[1]))
+  points.map(p=>new THREE.Vector3(p[0],1.5,p[1]))
  );
- const verts=[],indices=[];
- const steps=180;
+ const vertices=[],indices=[];
+ const steps=240;
+
  for(let i=0;i<=steps;i++){
   const t=i/steps;
-  const a=curve.getPoint(t);
+  const point=curve.getPoint(t);
   const tangent=curve.getTangent(t);
   const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
-  verts.push(a.x+side.x*width/2,a.y,a.z+side.z*width/2);
-  verts.push(a.x-side.x*width/2,a.y,a.z-side.z*width/2);
+
+  vertices.push(
+   point.x+side.x*width/2,point.y,point.z+side.z*width/2,
+   point.x-side.x*width/2,point.y,point.z-side.z*width/2
+  );
+
   if(i<steps){
-   let k=i*2;
+   const k=i*2;
    indices.push(k,k+1,k+2,k+1,k+3,k+2);
   }
  }
+
  const g=new THREE.BufferGeometry();
- g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+ g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
  g.setIndex(indices);
  g.computeVertexNormals();
- const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
-  color:0x208dbd,roughness:.22,metalness:.2,side:THREE.DoubleSide
- }));
- scene.add(m);
-}
-river([[-100,-55],[-65,-38],[-30,-20],[0,-5],[35,14],[65,35],[100,55]],10);
-river([[-90,75],[-55,48],[-25,20],[0,0],[28,-22],[60,-48],[95,-75]],8);
 
-// 河中岛屿
-function tree(x,z){
- let h=2.5+Math.random()*2;
- let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,h*.55,6),mat(0x755139));
- trunk.position.set(x,2+h*.25,z);
- scene.add(trunk);
- let crown=new THREE.Mesh(new THREE.ConeGeometry(1,h,7),mat(0x277343));
- crown.position.set(x,2+h*.75,z);
- scene.add(crown);
+ const mesh=new THREE.Mesh(g,waterMat);
+ scene.add(mesh);
 }
-function island(x,z,s){
- const m=new THREE.Mesh(new THREE.CylinderGeometry(s,s*1.1,1.8,32),mat(0x648a4c));
- m.position.set(x,1.8,z);
- m.scale.z=.7;
- scene.add(m);
- for(let i=0;i<15;i++){
-  let a=i*Math.PI*2/15;
-  tree(x+Math.cos(a)*s*.8,z+Math.sin(a)*s*.6);
- }
-}
-island(4,8,9);
-island(-33,-20,7);
-island(42,29,8);
-island(-2,44,5);
 
-// 建筑招牌
-function sign(text,x,y,z){
- const c=document.createElement('canvas');
- c.width=512;c.height=128;
- const ctx=c.getContext('2d');
+addRiver([
+ [-110,-60],[-80,-45],[-50,-28],
+ [-15,-7],[20,10],[55,28],[110,62]
+],12);
+
+addRiver([
+ [-100,85],[-70,58],[-40,30],
+ [-5,2],[25,-22],[60,-48],[105,-85]
+],9);
+
+// 道路
+function addRoad(points,radius=1){
+ const curve=new THREE.CatmullRomCurve3(
+  points.map(p=>new THREE.Vector3(
+   p[0],heightAt(p[0],p[1])+.6,p[1]
+  ))
+ );
+ const mesh=new THREE.Mesh(
+  new THREE.TubeGeometry(curve,150,radius,6,false),
+  roadMat
+ );
+ scene.add(mesh);
+}
+
+addRoad([[-90,-80],[-55,-48],[-15,-10],[30,22],[90,80]],1.3);
+addRoad([[-90,80],[-55,48],[0,0],[45,-42],[90,-80]],1.3);
+addRoad([[-85,0],[-40,4],[0,5],[40,4],[85,0]],.9);
+
+// 建筑
+let total=0;
+const buildings=[];
+
+function addSign(text,x,y,z){
+ const canvas=document.createElement('canvas');
+ canvas.width=512;
+ canvas.height=128;
+ const ctx=canvas.getContext('2d');
+
  ctx.fillStyle='#172b43';
  ctx.fillRect(0,0,512,128);
  ctx.fillStyle='#ffffff';
- ctx.font='bold 60px Arial,"Microsoft YaHei"';
+ ctx.font='bold 62px sans-serif';
  ctx.textAlign='center';
  ctx.textBaseline='middle';
  ctx.fillText(text,256,65);
- const tex=new THREE.CanvasTexture(c);
- const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex}));
- s.position.set(x,y,z);
- s.scale.set(9,2.3,1);
- scene.add(s);
+
+ const texture=new THREE.CanvasTexture(canvas);
+ const sprite=new THREE.Sprite(
+  new THREE.SpriteMaterial({map:texture})
+ );
+ sprite.position.set(x,y,z);
+ sprite.scale.set(8,2,1);
+ scene.add(sprite);
 }
 
-// 建筑生成
-let total=0;
-const buildingMeshes=[];
-function building(x,z,type='normal'){
- const base=terrainHeight(x,z);
- let w=2.8+Math.random()*2.2;
- let d=2.8+Math.random()*2.2;
- let h=type==='villa'?3+Math.random()*3:
- type==='tower'?35+Math.random()*65:
- 10+Math.random()*25;
- const material=type==='villa'?mat(0xd9c9ad):buildingsMat[Math.floor(Math.random()*buildingsMat.length)];
- const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
- m.position.set(x,base+h/2,z);
- m.castShadow=true;
- m.receiveShadow=true;
- scene.add(m);
- buildingMeshes.push(m);
+const shopNames=[
+ '麦当劳','KFC','乡村基','ADIDAS',
+ 'NIKE','便利店','咖啡店'
+];
+
+function addBuilding(x,z,type='normal'){
+ const base=heightAt(x,z);
+ let w=3+Math.random()*2;
+ let d=3+Math.random()*2;
+ let h;
+
+ if(type==='villa')h=3+Math.random()*3;
+ else if(type==='tower')h=35+Math.random()*65;
+ else h=10+Math.random()*24;
+
+ const color=type==='villa'
+  ?material(0xd5c4a6)
+  :buildingColors[Math.floor(Math.random()*buildingColors.length)];
+
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),color
+ );
+
+ mesh.position.set(x,base+h/2,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ scene.add(mesh);
+ buildings.push(mesh);
  total++;
 
- // 摩天楼顶部结构
+ // 玻璃楼顶
  if(type==='tower'){
-  const top=new THREE.Mesh(new THREE.BoxGeometry(w*.35,4,d*.35),mat(0xc6d7e3));
+  const top=new THREE.Mesh(
+   new THREE.BoxGeometry(w*.35,4,d*.35),
+   glassMat
+  );
   top.position.set(x,base+h+2,z);
   scene.add(top);
  }
 
- // 随机商业招牌
+ // 商业店面招牌
  if(type==='shop'){
-  const names=['麦当劳','KFC','乡村基','ADIDAS','NIKE','便利店','奶茶店'];
-  sign(names[Math.floor(Math.random()*names.length)],x,base+h+1.7,z);
+  addSign(
+   shopNames[Math.floor(Math.random()*shopNames.length)],
+   x,base+h+1.5,z
+  );
  }
 }
 
-// 河流安全区
-function riverZone(x,z){
- return Math.abs(z-.55*x)<10||Math.abs(z+.75*x)<9;
+// 河流保护区域
+function nearRiver(x,z){
+ return Math.abs(z-.55*x)<9||
+        Math.abs(z+.75*x)<8;
 }
 
-// 中心商务区：高楼密集
-for(let x=-75;x<=75;x+=6){
- for(let z=-75;z<=75;z+=6){
-  if(riverZone(x,z))continue;
-  if(Math.abs(x)<8&&Math.abs(z)<8)continue;
-  let r=Math.random();
-  let y=terrainHeight(x,z);
-  if(y>10){
-   if(r<.34)building(x,z,'villa');
-  }else if(r<.10){
-   building(x,z,'shop');
-  }else if(r<.80){
-   building(x,z,r<.35?'tower':'normal');
+// 中心商务区
+for(let x=-78;x<=78;x+=6){
+ for(let z=-78;z<=78;z+=6){
+  if(nearRiver(x,z))continue;
+  if(Math.abs(x)<10&&Math.abs(z)<10)continue;
+
+  const r=Math.random();
+  const h=heightAt(x,z);
+
+  if(h>12){
+   if(r<.38)addBuilding(x,z,'villa');
+  }else if(r<.12){
+   addBuilding(x,z,'shop');
+  }else if(r<.83){
+   addBuilding(x,z,r<.35?'tower':'normal');
   }
  }
 }
 
-// 重点地标摩天楼
-for(let i=0;i<16;i++){
- const a=i*Math.PI*2/16;
- building(Math.cos(a)*17,Math.sin(a)*17,'tower');
-}
-
-// 山顶别墅群
-for(let i=0;i<55;i++){
- let x=(Math.random()>.5?1:-1)*(24+Math.random()*13);
- let z=(Math.random()-.5)*140;
- building(x,z,'villa');
-}
-
-// 道路
-function road(points,width=1.5){
- const c=new THREE.CatmullRomCurve3(
-  points.map(v=>new THREE.Vector3(v[0],terrainHeight(v[0],v[1])+.6,v[1]))
+// 核心摩天楼
+for(let i=0;i<24;i++){
+ const a=i*Math.PI*2/24;
+ addBuilding(
+  Math.cos(a)*17,
+  Math.sin(a)*17,
+  'tower'
  );
- const m=new THREE.Mesh(new THREE.TubeGeometry(c,120,width*.3,5,false),roadmat);
- scene.add(m);
-}
-road([[-85,-78],[-55,-45],[-15,-12],[30,20],[85,78]],2);
-road([[-85,78],[-50,45],[0,0],[45,-42],[85,-78]],2);
-road([[-80,0],[-35,4],[0,5],[40,4],[80,0]],1.4);
-
-// 跨江大桥
-function bridge(x,z,rotation=0){
- const b=new THREE.Mesh(new THREE.BoxGeometry(22,1.2,3.5),mat(0xb9c0c4));
- b.position.set(x,2.7,z);
- b.rotation.y=rotation;
- scene.add(b);
- const pylon=new THREE.Mesh(new THREE.BoxGeometry(.7,8,.7),mat(0xe0e0dc));
- pylon.position.set(x,6,z);
- scene.add(pylon);
-}
-bridge(-35,-25,.5);
-bridge(35,25,.5);
-bridge(0,0,-.5);
-bridge(55,-43,.5);
-
-// 公园树木
-for(let i=0;i<190;i++){
- let x=(Math.random()-.5)*175;
- let z=(Math.random()-.5)*175;
- if(!riverZone(x,z)&&Math.random()<.55)tree(x,z);
 }
 
-// 天气系统
-const rainGeo=new THREE.BufferGeometry();
-const rainPos=new Float32Array(1800*3);
-for(let i=0;i<1800;i++){
- rainPos[i*3]=(Math.random()-.5)*180;
- rainPos[i*3+1]=Math.random()*100;
- rainPos[i*3+2]=(Math.random()-.5)*180;
+// 山顶别墅
+for(let i=0;i<65;i++){
+ const side=Math.random()<.5?-1:1;
+ const x=side*(25+Math.random()*12);
+ const z=(Math.random()-.5)*150;
+ addBuilding(x,z,'villa');
 }
-rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
-const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xd8edff,size:.4}));
-scene.add(rain);
+
+// 江心岛
+function addIsland(x,z,r){
+ const island=new THREE.Mesh(
+  new THREE.CylinderGeometry(r,r*1.05,1.8,32),
+  material(0x64844e)
+ );
+ island.position.set(x,1.9,z);
+ island.scale.z=.7;
+ scene.add(island);
+
+ for(let i=0;i<18;i++){
+  const a=i*Math.PI*2/18;
+  const tx=x+Math.cos(a)*r*.75;
+  const tz=z+Math.sin(a)*r*.55;
+  addTree(tx,tz);
+ }
+}
+
+function addTree(x,z){
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.15,.22,2,7),
+  material(0x79583d)
+ );
+ trunk.position.set(x,3,z);
+ scene.add(trunk);
+
+ const crown=new THREE.Mesh(
+  new THREE.ConeGeometry(1.5,3.5,8),
+  material(0x276c3d)
+ );
+ crown.position.set(x,5.3,z);
+ scene.add(crown);
+}
+
+addIsland(4,8,9);
+addIsland(-33,-20,7);
+addIsland(43,30,8);
+
+// 桥梁
+function addBridge(x,z,angle){
+ const deck=new THREE.Mesh(
+  new THREE.BoxGeometry(25,1,4),
+  bridgeMat
+ );
+ deck.position.set(x,3,z);
+ deck.rotation.y=angle;
+ scene.add(deck);
+
+ for(const side of [-1,1]){
+  const pillar=new THREE.Mesh(
+   new THREE.BoxGeometry(.7,9,.7),
+   bridgeMat
+  );
+  pillar.position.set(x,6,z+side*1.2);
+  scene.add(pillar);
+ }
+}
+
+addBridge(-35,-24,.5);
+addBridge(35,25,.5);
+addBridge(0,0,-.5);
+addBridge(55,-43,.5);
+
+// 绿化
+for(let i=0;i<180;i++){
+ const x=(Math.random()-.5)*180;
+ const z=(Math.random()-.5)*180;
+ if(!nearRiver(x,z)&&Math.random()<.6)addTree(x,z);
+}
+
+// 雨滴
+const rainPositions=new Float32Array(1500*3);
+for(let i=0;i<1500;i++){
+ rainPositions[i*3]=(Math.random()-.5)*180;
+ rainPositions[i*3+1]=Math.random()*100;
+ rainPositions[i*3+2]=(Math.random()-.5)*180;
+}
+
+const rainGeometry=new THREE.BufferGeometry();
+rainGeometry.setAttribute(
+ 'position',new THREE.BufferAttribute(rainPositions,3)
+);
+
+const rain=new THREE.Points(
+ rainGeometry,
+ new THREE.PointsMaterial({color:0xe0efff,size:.35})
+);
 rain.visible=false;
+scene.add(rain);
 
-window.weather=function(t){
- rain.visible=t==='rain';
- if(t==='night'){
-  scene.background.set(0x10182e);
-  scene.fog.color.set(0x10182e);
-  sun.intensity=.4;
- }else if(t==='fog'){
-  scene.background.set(0xb5c4c9);
-  scene.fog.color.set(0xb5c4c9);
-  scene.fog.near=35;
-  scene.fog.far=145;
-  sun.intensity=1.1;
+// 天气
+function setWeather(type){
+ rain.visible=type==='rain';
+
+ scene.fog.near=type==='fog'?35:150;
+ scene.fog.far=type==='fog'?150:320;
+
+ if(type==='night'){
+  scene.background.set(0x101a31);
+  scene.fog.color.set(0x101a31);
+  sunlight.intensity=.45;
  }else{
-  scene.background.set(t==='rain'?0x60798b:0x9bc5df);
-  scene.fog.color.copy(scene.background);
-  scene.fog.near=145;
-  scene.fog.far=290;
-  sun.intensity=t==='rain'?1.1:3;
- }
- document.querySelector('#toast').textContent='当前天气：'+({sun:'晴天',rain:'雨天',fog:'雾天',night:'夜景'}[t]);
-};
+  const color={
+   sun:0x9dbdce,
+   rain:0x647d91,
+   fog:0xb9c6c9
+  }[type];
 
-// 扩建系统
-window.expand=function(){
- for(let i=0;i<24;i++){
-  let x=(Math.random()-.5)*145;
-  let z=(Math.random()-.5)*145;
-  if(!riverZone(x,z))building(x,z,Math.random()<.35?'tower':'normal');
+  scene.background.set(color);
+  scene.fog.color.set(color);
+  sunlight.intensity=type==='rain'?1.1:
+   type==='fog'?1.2:3;
  }
- document.querySelector('#count').textContent=total;
- document.querySelector('#population').textContent=(128.6+total*.012).toFixed(1)+'万';
- document.querySelector('#toast').textContent='城市扩建成功！新增建筑';
-};
 
-// 城市声音
-let audio=null,osc=null,gain=null;
-window.sound=function(){
+ say('天气已切换：'+type);
+}
+
+// 扩建
+function expand(){
+ let added=0;
+ for(let i=0;i<25;i++){
+  const x=(Math.random()-.5)*155;
+  const z=(Math.random()-.5)*155;
+  if(!nearRiver(x,z)){
+   addBuilding(x,z,Math.random()<.25?'tower':'normal');
+   added++;
+  }
+ }
+ updateStats();
+ say('扩建成功：新增'+added+'栋建筑');
+}
+
+function updateStats(){
+ document.getElementById('count').textContent=total;
+ document.getElementById('population').textContent=
+  (128.6+total*.012).toFixed(1)+'万';
+}
+
+// 声音：使用浏览器原生音频
+let audio=null;
+let oscillator=null;
+let gain=null;
+let soundOn=false;
+
+function toggleSound(){
  if(!audio){
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext){
+   say('当前浏览器不支持音频');
+   return;
+  }
   audio=new AudioContext();
-  osc=audio.createOscillator();
+  oscillator=audio.createOscillator();
   gain=audio.createGain();
-  osc.frequency.value=85;
-  gain.gain.value=.015;
-  osc.connect(gain);
+  oscillator.type='sine';
+  oscillator.frequency.value=75;
+  gain.gain.value=0;
+  oscillator.connect(gain);
   gain.connect(audio.destination);
-  osc.start();
-  audio.resume();
-  document.querySelector('#toast').textContent='城市环境音已开启';
- }else if(audio.state==='running'){
-  audio.suspend();
-  document.querySelector('#toast').textContent='城市声音已关闭';
- }else{
-  audio.resume();
-  document.querySelector('#toast').textContent='城市环境音已开启';
+  oscillator.start();
  }
-};
+ if(audio.state==='suspended')audio.resume();
 
-window.reset=function(){
- camera.position.set(112,105,130);
+ soundOn=!soundOn;
+ gain.gain.setTargetAtTime(
+  soundOn?.012:0,
+  audio.currentTime,.15
+ );
+ say(soundOn?'环境音已开启':'声音已关闭');
+}
+
+// 按钮
+document.getElementById('sun').onclick=()=>setWeather('sun');
+document.getElementById('rain').onclick=()=>setWeather('rain');
+document.getElementById('fog').onclick=()=>setWeather('fog');
+document.getElementById('night').onclick=()=>setWeather('night');
+document.getElementById('expand').onclick=expand;
+document.getElementById('sound').onclick=toggleSound;
+
+document.getElementById('reset').onclick=()=>{
+ camera.position.set(115,110,135);
  controls.target.set(0,5,0);
  controls.update();
+ say('视角已重置');
 };
 
-document.querySelector('#count').textContent=total;
+// 初始状态
+updateStats();
+document.getElementById('cityStatus').textContent='运行中';
+say('DNCON CITY V3 已成功启动');
 
 // 动画
 function animate(){
  requestAnimationFrame(animate);
  controls.update();
+
  if(rain.visible){
-  const p=rainGeo.attributes.position;
+  const p=rainGeometry.attributes.position;
   for(let i=0;i<p.count;i++){
-   let y=p.getY(i)-1.8;
+   let y=p.getY(i)-1.5;
    if(y<0)y=100;
    p.setY(i,y);
   }
   p.needsUpdate=true;
  }
+
  renderer.render(scene,camera);
 }
 animate();
@@ -403,6 +580,15 @@ window.addEventListener('resize',()=>{
  camera.updateProjectionMatrix();
  renderer.setSize(innerWidth,innerHeight);
 });
+
+}catch(e){
+ console.error(e);
+ document.getElementById('cityStatus').textContent='启动失败';
+ errorBox.style.display='block';
+ errorBox.textContent='3D场景启动失败：'+e.message+
+ '\n\n请截图并发送给我，以便定位错误。';
+ say('启动失败，请查看错误提示');
+}
 </script>
 </body>
 </html>
